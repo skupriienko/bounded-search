@@ -1,0 +1,1 @@
+# Core package has zero mandatory dependencies (pure Python 3.10+ stdlib)
