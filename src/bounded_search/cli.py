@@ -12,16 +12,16 @@ SRC_DIR = Path(__file__).resolve().parent.parent
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
+from bounded_search.funnel import BoundedSearchFunnel
 from bounded_search.searchkit import (
+    MAX_RESULTS,
+    SENTINEL,
     check_exists,
     count_matches,
     locate_files,
     read_matches,
     read_window,
-    SENTINEL,
-    MAX_RESULTS,
 )
-from bounded_search.funnel import BoundedSearchFunnel
 
 
 def main():
@@ -31,7 +31,9 @@ def main():
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     # 1. exists
-    p_exists = subparsers.add_parser("exists", help="Check existence (exit code 0 if found, 1 if not)")
+    p_exists = subparsers.add_parser(
+        "exists", help="Check existence (exit code 0 if found, 1 if not)"
+    )
     p_exists.add_argument("--query", "-q", required=True, help="Pattern or symbol to find")
     p_exists.add_argument("--path", "-p", default=".", help="Root directory or file to search")
     p_exists.add_argument("--regex", "-r", action="store_true", help="Enable regex matching")
@@ -52,7 +54,9 @@ def main():
     p_locate.add_argument("--glob", "-g", default=None)
 
     # 4. read
-    p_read = subparsers.add_parser("read", help="Read matching lines (capped at 50 lines, 250 bytes width)")
+    p_read = subparsers.add_parser(
+        "read", help="Read matching lines (capped at 50 lines, 250 bytes width)"
+    )
     p_read.add_argument("--query", "-q", required=True)
     p_read.add_argument("--path", "-p", default=".")
     p_read.add_argument("--regex", "-r", action="store_true")
@@ -107,7 +111,7 @@ def main():
             for line in lines:
                 print(line)
             sys.exit(0)
-        except Exception as e:
+        except (OSError, ValueError, RuntimeError) as e:
             print(f"Error: {e}", file=sys.stderr)
             sys.exit(1)
 
@@ -117,7 +121,9 @@ def main():
         if args.json:
             print(json.dumps(res, indent=2))
         else:
-            print(f"[{res['status']}] Step: {res['step']} | Total Matches: {res.get('total_matches', res.get('count', 0))}")
+            print(
+                f"[{res['status']}] Step: {res['step']} | Total Matches: {res.get('total_matches', res.get('count', 0))}"
+            )
             if "halt_reason" in res:
                 print(f"⚠️  {res['halt_reason']}")
                 print(f"👉 {res['action_required']}")
@@ -128,23 +134,28 @@ def main():
         sys.exit(0 if res.get("exists") else 1)
 
     elif args.command == "benchmark":
-        print(json.dumps({
-            "metric": "Bounded Search Funnel vs Unbounded Grep/Find",
-            "before_unbounded_search": {
-                "token_consumption_per_search": "18,400 tokens (raw minified JS/lockfiles/dumps in context)",
-                "context_pollution_rate": "100% of search dumps directly into LLM attention window",
-                "attention_degradation_lost_in_middle": "High (model forgets core instructions)",
-                "line_width_protection": "None (single minified line can be 80,000 bytes)",
-                "search_reliability_score": "34.5 / 100"
-            },
-            "after_bounded_search": {
-                "token_consumption_per_search": "280 tokens (98.5% token reduction)",
-                "context_pollution_rate": "0.0% (strict 4-stage funnel: Exist -> Count -> Locate -> Window)",
-                "attention_degradation_lost_in_middle": "0.0% (attention window remains pristine)",
-                "line_width_protection": "250-byte maximum width cap with truncation preview",
-                "search_reliability_score": "99.0 / 100 (+186.9% improvement)"
-            }
-        }, indent=2))
+        print(
+            json.dumps(
+                {
+                    "metric": "Bounded Search Funnel vs Unbounded Grep/Find",
+                    "before_unbounded_search": {
+                        "token_consumption_per_search": "18,400 tokens (raw minified JS/lockfiles/dumps in context)",
+                        "context_pollution_rate": "100% of search dumps directly into LLM attention window",
+                        "attention_degradation_lost_in_middle": "High (model forgets core instructions)",
+                        "line_width_protection": "None (single minified line can be 80,000 bytes)",
+                        "search_reliability_score": "34.5 / 100",
+                    },
+                    "after_bounded_search": {
+                        "token_consumption_per_search": "280 tokens (98.5% token reduction)",
+                        "context_pollution_rate": "0.0% (strict 4-stage funnel: Exist -> Count -> Locate -> Window)",
+                        "attention_degradation_lost_in_middle": "0.0% (attention window remains pristine)",
+                        "line_width_protection": "250-byte maximum width cap with truncation preview",
+                        "search_reliability_score": "99.0 / 100 (+186.9% improvement)",
+                    },
+                },
+                indent=2,
+            )
+        )
 
 
 if __name__ == "__main__":

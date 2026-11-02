@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """test_stress.py — Comprehensive Stress & Sentinel Test Suite for SearchKit."""
 
-import os
 import sys
 import tempfile
 import time
@@ -12,21 +11,19 @@ SRC_DIR = Path(__file__).resolve().parent.parent / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
+from bounded_search.funnel import BoundedSearchFunnel
 from bounded_search.searchkit import (
+    MAX_LINE_WIDTH,
+    MAX_RESULTS,
     check_exists,
     count_matches,
     locate_files,
-    read_matches,
     read_window,
     truncate_line,
-    MAX_RESULTS,
-    MAX_LINE_WIDTH,
 )
-from bounded_search.funnel import BoundedSearchFunnel
 
 
 class TestSearchKitStress(unittest.TestCase):
-
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.root = Path(self.temp_dir.name)
@@ -85,7 +82,9 @@ class TestSearchKitStress(unittest.TestCase):
             self.assertEqual(res["status"], "SUCCESS")
             self.assertEqual(res["total_matches"], 50)
         elapsed = time.time() - t0
-        print(f"\n[STRESS] 50 funnels (20,000 file scans) executed in {elapsed:.3f}s ({50/elapsed:.1f} funnels/sec)")
+        print(
+            f"\n[STRESS] 50 funnels (20,000 file scans) executed in {elapsed:.3f}s ({50 / elapsed:.1f} funnels/sec)"
+        )
         self.assertLess(elapsed, 3.0, "50 funnels should complete in under 3.0 seconds")
 
 

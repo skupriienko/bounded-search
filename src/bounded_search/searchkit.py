@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import os
 import re
-import sys
 from collections.abc import Iterator
 
 MAX_RESULTS = 50
@@ -95,7 +94,9 @@ def count_matches(query: str, path: str = ".", regex: bool = False, glob: str | 
     return total
 
 
-def locate_files(query: str, path: str = ".", regex: bool = False, glob: str | None = None) -> tuple[list[str], int]:
+def locate_files(
+    query: str, path: str = ".", regex: bool = False, glob: str | None = None
+) -> tuple[list[str], int]:
     """Return matching file paths strictly capped at MAX_RESULTS, plus overflow count."""
     pattern = re.compile(query if regex else re.escape(query))
     matched_files = []
@@ -117,7 +118,9 @@ def locate_files(query: str, path: str = ".", regex: bool = False, glob: str | N
     return matched_files, overflow
 
 
-def read_matches(query: str, path: str = ".", regex: bool = False, glob: str | None = None) -> tuple[list[str], int]:
+def read_matches(
+    query: str, path: str = ".", regex: bool = False, glob: str | None = None
+) -> tuple[list[str], int]:
     """Read matching lines with line numbers strictly capped at MAX_RESULTS."""
     pattern = re.compile(query if regex else re.escape(query))
     results = []

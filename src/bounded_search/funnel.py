@@ -6,13 +6,12 @@ from __future__ import annotations
 from typing import Any
 
 from .searchkit import (
+    MAX_RESULTS,
+    SENTINEL,
     check_exists,
     count_matches,
     locate_files,
     read_matches,
-    read_window,
-    SENTINEL,
-    MAX_RESULTS,
 )
 
 
