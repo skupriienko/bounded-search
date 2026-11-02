@@ -3,6 +3,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python: 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](pyproject.toml)
 [![CI](https://github.com/skupriienko/bounded-search/actions/workflows/ci.yml/badge.svg)](https://github.com/skupriienko/bounded-search/actions)
+[![AI Tools: Kilo | Claude | Cursor | Windsurf](https://img.shields.io/badge/AI%20Tools-Kilo%20%7C%20Claude%20%7C%20Cursor%20%7C%20Windsurf-blueviolet.svg)](#-native-ai-tools--kilo--kilocode-integration)
 [![Token Savings: 98.5%](https://img.shields.io/badge/Token%20Savings-98.5%25-brightgreen.svg)](#-proven-metrics-before-vs-after)
 [![Zero-Dependency Core](https://img.shields.io/badge/Dependencies-Zero%20Stdlib-green.svg)](pyproject.toml)
 
@@ -110,6 +111,22 @@ searchkit benchmark
 2. **Window Cap:** Maximum 100 contiguous lines per file read.
 3. **Line Width Cap:** 250 bytes per line. Any line exceeding 250 bytes is truncated with `... [truncated N bytes]`.
 4. **Default Pruning:** Automatically ignores `.git`, `node_modules`, `venv`, `__pycache__`, `dist`, `build`.
+
+---
+
+## 🤖 Native AI Tools & Kilo / KiloCode Integration
+
+SearchKit out-of-the-box enforces the Bounded Search Protocol across all major AI coding assistants:
+
+| AI Platform / Assistant | Configuration Files | Injected Search Protocol & Context Protection |
+| :--- | :--- | :--- |
+| **Kilo / KiloCode** | `.kilo/kilo.jsonc`<br>`.kilo/rules/bounded-search.md`<br>`.kilocoderules` | Automatic instruction discovery, 4-step search funnel, 250-byte line cap |
+| **Claude Code** | `CLAUDE.md` | Mandatory search funnel before reading file contents |
+| **Cursor** | `.cursor/rules/bounded-search.mdc`<br>`.cursorrules` | Modern MDC rule targeted at workspace-wide symbol lookups |
+| **Windsurf Cascade** | `.windsurfrules` | Cascade search bounds |
+| **Gemini CLI / AGY** | `GEMINI.md`<br>`AGENTS.md` | Single-turn token-bounded search sensor |
+| **GitHub Copilot** | `.github/copilot-instructions.md` | Repository search bounds |
+| **Aider / OpenCode** | `CONVENTIONS.md` | Context-conserving code locator |
 
 ---
 
