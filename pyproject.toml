@@ -8,7 +8,7 @@ version = "1.0.0"
 description = "Token-Capped 4-Step Search Funnel (SearchKit) for AI Coding Agents"
 readme = "README.md"
 authors = [
-    { name = "Serhii Kupriienko", email = "skupriienko@users.noreply.github.com" }
+    { name = "Serhii Kupriienko", email = "61395455+skupriienko@users.noreply.github.com" }
 ]
 license = "MIT"
 classifiers = [
