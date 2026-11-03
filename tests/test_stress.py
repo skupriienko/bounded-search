@@ -12,7 +12,7 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 from bounded_search.funnel import BoundedSearchFunnel
-from bounded_search.searchkit import (
+from bounded_search.search import (
     MAX_LINE_WIDTH,
     MAX_RESULTS,
     check_exists,

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .searchkit import (
+from .search import (
     MAX_RESULTS,
     SENTINEL,
     check_exists,

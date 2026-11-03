@@ -1,7 +1,7 @@
 """Bounded Search: Token-Capped 4-Step Funnel for AI Coding Agents."""
 
 from .funnel import BoundedSearchFunnel
-from .searchkit import (
+from .search import (
     check_exists,
     count_matches,
     locate_files,
