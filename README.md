@@ -105,6 +105,36 @@ searchkit benchmark
 
 ---
 
+## 🐍 Python API
+
+```python
+from bounded_search import (
+    BoundedSearchFunnel,
+    check_exists,
+    count_matches,
+    locate_files,
+    read_matches,
+    read_window,
+)
+
+# Step 1: Check existence (0 tokens)
+if check_exists("AuthToken", "./src"):
+    # Step 2: Count matches
+    total = count_matches("AuthToken", "./src")
+    print(f"Total matching lines: {total}")
+
+    # Step 3: Locate files (max 50)
+    files = locate_files("AuthToken", "./src")
+    print(f"Files: {files}")
+
+    # Step 4: Bounded window read
+    lines = read_window(files[0], start_line=1, max_lines=20)
+    for l in lines:
+        print(l)
+```
+
+---
+
 ## 🛡️ Invariants & Sentinels
 
 1. **Max Results Cap:** 50 entries. If more matches exist, emits sentinel: `[[search: output capped at 50; N+ more matches. Narrow with type/glob/path]]`.
