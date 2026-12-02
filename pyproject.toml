@@ -11,6 +11,7 @@ authors = [
     { name = "Serhii Kupriienko", email = "61395455+skupriienko@users.noreply.github.com" }
 ]
 license = "MIT"
+license-files = ["LICENSE"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
@@ -47,7 +48,7 @@ dev = [
 
 [project.urls]
 Homepage = "https://github.com/skupriienko/bounded-search"
-Repository = "https://github.com/skupriienko/bounded-search.git"
+Repository = "https://github.com/skupriienko/bounded-search"
 Issues = "https://github.com/skupriienko/bounded-search/issues"
 
 [project.scripts]
@@ -58,12 +59,25 @@ bounded-search = "bounded_search.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-bounded_search = ["py.typed"]
+bounded_search = ["py.typed", "rust_core/py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
-addopts = "-v --strict-markers"
+addopts = "-W error"
+pythonpath = ["src"]
+markers = ["fuzz_long: long-running atheris fuzzing"]
+
+[tool.mutmut]
+paths_to_mutate = [
+    "src/bounded_search/search.py",
+    "src/bounded_search/funnel.py",
+    "src/bounded_search/rust_core/fallback.py",
+]
+tests_dir = ["tests/"]
+also_copy = ["pyproject.toml", "README.md", "LICENSE", "examples/", "src/bounded_search/"]
+pytest_add_cli_args = ["-p", "no:randomly", "-p", "no:cacheprovider"]
+pytest_add_cli_args_test_selection = ["-m", "not fuzz_long"]
 
 [tool.ruff]
 line-length = 100

@@ -5,20 +5,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from .search import (
-    MAX_RESULTS,
-    SENTINEL,
-    check_exists,
-    count_matches,
-    locate_files,
-    read_matches,
-)
+from .rust_core import execute_funnel_fast
+from .search import MAX_RESULTS, SENTINEL
 
 
 class BoundedSearchFunnel:
     """Executes the mandatory 4-step bounded search funnel."""
 
-    def __init__(self, path: str = "."):
+    def __init__(self, path: str = ".") -> None:
         self.path = path
 
     def execute_funnel(
@@ -28,10 +22,15 @@ class BoundedSearchFunnel:
         glob: str | None = None,
         max_matches_threshold: int = 50,
     ) -> dict[str, Any]:
-        """Execute full 4-stage funnel and return token-conserving summary."""
-        # Step 1: Exist?
-        exists = check_exists(query, self.path, regex=regex, glob=glob) == 0
-        if not exists:
+        """Execute full 4-stage funnel in a single pass and return token-conserving summary."""
+        raw = execute_funnel_fast(
+            search_path=self.path,
+            query=query,
+            regex=regex,
+            glob=glob,
+            max_matches_threshold=max_matches_threshold,
+        )
+        if not raw["exists"]:
             return {
                 "step": 1,
                 "status": "NOT_FOUND",
@@ -40,24 +39,26 @@ class BoundedSearchFunnel:
                 "message": f"Pattern '{query}' not found in target path.",
             }
 
-        # Step 2: How Much?
-        count = count_matches(query, self.path, regex=regex, glob=glob)
+        count = int(raw["total_matches"])
         if count > max_matches_threshold:
             return {
                 "step": 2,
                 "status": "OVERFLOW_WARNING",
                 "exists": True,
                 "count": count,
-                "halt_reason": f"Match count ({count}) exceeds safe context limit ({max_matches_threshold}).",
-                "action_required": "Narrow search with specific glob patterns (e.g. --glob '*.py') or subdirectories.",
+                "halt_reason": (
+                    f"Match count ({count}) exceeds safe context limit ({max_matches_threshold})."
+                ),
+                "action_required": (
+                    "Narrow search with specific glob patterns (e.g. --glob '*.py')"
+                    " or subdirectories."
+                ),
                 "tokens_consumed": 5,
             }
 
-        # Step 3: Which Files?
-        files, overflow = locate_files(query, self.path, regex=regex, glob=glob)
-
-        # Step 4: What? (Bounded matches read)
-        matches, _ = read_matches(query, self.path, regex=regex, glob=glob)
+        files = list(raw["files"])
+        overflow = int(raw["file_overflow"])
+        matches = list(raw["matches_preview"])
 
         return {
             "step": 4,

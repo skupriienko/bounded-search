@@ -16,9 +16,12 @@ Caps & Invariants:
 
 from __future__ import annotations
 
+import fnmatch
 import os
 import re
 from collections.abc import Iterator
+
+from .rust_core import truncate_line_fast
 
 MAX_RESULTS = 50
 MAX_WINDOW = 100
@@ -44,23 +47,20 @@ IGNORED_DIRS = {
 
 def truncate_line(line: str, max_bytes: int = MAX_LINE_WIDTH) -> str:
     """Truncate line to max_bytes to avoid polluting LLM context with minified blobs."""
-    encoded = line.encode("utf-8", errors="replace")
-    if len(encoded) > max_bytes:
-        truncated = encoded[:max_bytes].decode("utf-8", errors="ignore")
-        return truncated + f" ... [truncated {len(encoded) - max_bytes} bytes]"
-    return line
+    return truncate_line_fast(line, max_bytes=max_bytes)
 
 
 def walk_files(search_path: str, glob_pattern: str | None = None) -> Iterator[str]:
     """Iterate through target files while pruning build artifacts and dependency trees."""
     if os.path.isfile(search_path):
-        yield search_path
+        if not glob_pattern or fnmatch.fnmatch(os.path.basename(search_path), glob_pattern):
+            yield search_path
         return
 
     for root, dirs, files in os.walk(search_path):
-        dirs[:] = [d for d in dirs if d not in IGNORED_DIRS]
+        dirs[:] = sorted(d for d in dirs if d not in IGNORED_DIRS)
         for f in sorted(files):
-            if glob_pattern and not f.endswith(glob_pattern.lstrip("*")):
+            if glob_pattern and not fnmatch.fnmatch(f, glob_pattern):
                 continue
             yield os.path.join(root, f)
 
@@ -99,7 +99,7 @@ def locate_files(
 ) -> tuple[list[str], int]:
     """Return matching file paths strictly capped at MAX_RESULTS, plus overflow count."""
     pattern = re.compile(query if regex else re.escape(query))
-    matched_files = []
+    matched_files: list[str] = []
     overflow = 0
 
     for fpath in walk_files(path, glob):
@@ -123,7 +123,7 @@ def read_matches(
 ) -> tuple[list[str], int]:
     """Read matching lines with line numbers strictly capped at MAX_RESULTS."""
     pattern = re.compile(query if regex else re.escape(query))
-    results = []
+    results: list[str] = []
     overflow = 0
 
     for fpath in walk_files(path, glob):

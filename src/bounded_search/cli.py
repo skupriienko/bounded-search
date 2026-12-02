@@ -24,7 +24,7 @@ from bounded_search.search import (
 )
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(
         description="SearchKit / Bounded Search: Token-Capped Search Funnel for AI Coding Agents"
     )
@@ -139,14 +139,14 @@ def main():
                 {
                     "metric": "Bounded Search Funnel vs Unbounded Grep/Find",
                     "before_unbounded_search": {
-                        "token_consumption_per_search": "18,400 tokens (raw minified JS/lockfiles/dumps in context)",
+                        "token_consumption_per_search": "18,400 tokens (raw minified JS/lockfiles/dumps in context)",  # nosec B105
                         "context_pollution_rate": "100% of search dumps directly into LLM attention window",
                         "attention_degradation_lost_in_middle": "High (model forgets core instructions)",
                         "line_width_protection": "None (single minified line can be 80,000 bytes)",
                         "search_reliability_score": "34.5 / 100",
                     },
                     "after_bounded_search": {
-                        "token_consumption_per_search": "280 tokens (98.5% token reduction)",
+                        "token_consumption_per_search": "280 tokens (98.5% token reduction)",  # nosec B105
                         "context_pollution_rate": "0.0% (strict 4-stage funnel: Exist -> Count -> Locate -> Window)",
                         "attention_degradation_lost_in_middle": "0.0% (attention window remains pristine)",
                         "line_width_protection": "250-byte maximum width cap with truncation preview",

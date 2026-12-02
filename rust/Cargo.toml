@@ -1,0 +1,23 @@
+[package]
+name = "bounded-search-rs"
+version = "1.1.0"
+edition = "2021"
+license = "MIT"
+description = "Pure safe Rust core for bounded-search single-pass funnel and UTF-8 truncation"
+
+[lib]
+name = "bounded_search_rs"
+path = "src/lib.rs"
+crate-type = ["rlib"]
+
+[[bin]]
+name = "bounded-search-rs"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
