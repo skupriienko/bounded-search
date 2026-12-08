@@ -1,15 +1,16 @@
 # bounded-search
 
+[![Version](https://img.shields.io/badge/version-1.1.1-blue.svg)](https://github.com/skupriienko/bounded-search/releases/tag/v1.1.1)
 [![CI](https://github.com/skupriienko/bounded-search/actions/workflows/ci.yml/badge.svg)](https://github.com/skupriienko/bounded-search/actions)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-Unbounded `grep` dumps minified bundles and huge match lists straight into LLM context windows. `bounded-search` enforces a 4-step search funnel (`exists -> count -> locate -> window`) capped at 50 results, 100-line slices, and 250-byte UTF-8-safe lines, backed by a `#![forbid(unsafe_code)]` Rust worker with pure-Python fallback.
+Unbounded `grep` dumps minified bundles and huge match lists straight into LLM context windows. `bounded-search` enforces a 4-step search funnel (`exists -> count -> locate -> window`) capped at 50 results, 100-line slices, and 250-byte UTF-8-safe lines, backed by a `#![forbid(unsafe_code)]` Rust worker with a pure-Python fallback.
 
 ## Quickstart
 
 ```bash
-pip install -e .
+pip install -e . --no-build-isolation --no-deps
 searchkit funnel -q "TARGET_SYMBOL" -p src/ --json
 ```
 
@@ -25,6 +26,14 @@ result = funnel.execute_funnel("TARGET_SYMBOL", glob="*.py")
 print(result["status"], result.get("total_matches"))
 ```
 
+Runnable examples in `examples/`:
+
+```bash
+python examples/01_quickstart.py
+python examples/02_real_world_pipeline.py
+python examples/03_edge_cases_and_benchmark.py
+```
+
 ## CLI & Python API
 
 | Surface | Signature / Command | Purpose |
@@ -38,6 +47,12 @@ print(result["status"], result.get("total_matches"))
 | Python | `read_window(path, start=1, lines=100)` | Return numbered, 250B-truncated lines |
 | Python | `BoundedSearchFunnel(path).execute_funnel(...)` | Single-pass funnel returning structured dict |
 
+## Technical Architecture & Specialist Reference
+
+- **Spec & Architecture:** See [docs/spec.md](docs/spec.md) and [docs/ARCHITECTURE_AND_RATIONALE.md](docs/ARCHITECTURE_AND_RATIONALE.md).
+- **Rust Worker (`bounded-search-rs`):** `#![forbid(unsafe_code)]`, zero external crates, single-pass literal filesystem scanner over a persistent length-prefixed stdin/stdout pipe, with a 1:1 pure-Python fallback for regex and worker-absent environments.
+- **UTF-8 Boundary Safety:** `floor_char_boundary()` backs off to a valid UTF-8 leading byte before slicing at `250` bytes so multi-byte characters are never split.
+
 ## Testing & Verification
 
 ```bash
@@ -46,13 +61,16 @@ cargo build --release --manifest-path rust/Cargo.toml
 pytest -q -W error --cov=bounded_search --cov-branch tests/
 ruff check src tests examples
 mypy --strict src/bounded_search
-bandit -q -r src/bounded_search
 ```
 
 ## When NOT to Use
 
 - Do not use `bounded-search` when you need full, untruncated file contents or >50 matches in one pass.
 - Do not use it for AST-aware refactoring; it performs lexical and regex line scanning.
+
+## Maintainer
+
+Serhii Kupriienko (@skupriienko) — https://github.com/skupriienko · https://skupriienko.github.io/
 
 ## License
 

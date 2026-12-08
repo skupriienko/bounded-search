@@ -28,7 +28,7 @@ from bounded_search.rust_core import (
 
 
 def test_version_and_constants() -> None:
-    assert __version__ == "1.1.0"
+    assert __version__ == "1.1.1"
     assert MAX_RESULTS == 50
     assert MAX_WINDOW == 100
     assert MAX_LINE_WIDTH == 250

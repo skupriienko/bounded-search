@@ -4,10 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bounded-search"
-version = "1.1.0"
-description = "Token-Capped 4-Step Search Funnel (SearchKit) for AI Coding Agents"
+version = "1.1.1"
+description = "Prevents unbounded grep dumps from exhausting LLM context windows by enforcing a 4-step search funnel (exists, count, locate, window) capped at 50 results, 100 lines, and 250-byte UTF-8-safe lines via pure-safe Rust."
 readme = "README.md"
 authors = [
+    { name = "Serhii Kupriienko", email = "61395455+skupriienko@users.noreply.github.com" }
+]
+maintainers = [
     { name = "Serhii Kupriienko", email = "61395455+skupriienko@users.noreply.github.com" }
 ]
 license = "MIT"
