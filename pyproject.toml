@@ -1,10 +1,10 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=75.0.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "bounded-search"
-version = "1.1.1"
+version = "1.1.2"
 description = "Prevents unbounded grep dumps from exhausting LLM context windows by enforcing a 4-step search funnel (exists, count, locate, window) capped at 50 results, 100 lines, and 250-byte UTF-8-safe lines via pure-safe Rust."
 readme = "README.md"
 authors = [
@@ -37,14 +37,14 @@ dependencies = []
 [project.optional-dependencies]
 test = [
     "pytest>=8.0.0",
-    "pytest-cov>=4.1.0",
+    "pytest-cov>=5.0.0",
 ]
 dev = [
     "pytest>=8.0.0",
-    "pytest-cov>=4.1.0",
-    "ruff>=0.4.0",
-    "mypy>=1.9.0",
-    "build>=1.1.0",
+    "pytest-cov>=5.0.0",
+    "ruff>=0.11.0",
+    "mypy>=1.14.0",
+    "build>=1.2.0",
     "twine>=5.0.0",
     "pre-commit>=3.6.0",
 ]

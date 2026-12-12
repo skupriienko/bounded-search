@@ -15,7 +15,7 @@ from .search import (
     walk_files,
 )
 
-__version__ = "1.1.1"
+__version__ = "1.1.2"
 __all__ = [
     "MAX_LINE_WIDTH",
     "MAX_RESULTS",
