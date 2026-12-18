@@ -11,7 +11,9 @@ from bounded_search import BoundedSearchFunnel, locate_files, read_window
 def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        (root / "auth.py").write_text("def verify_token(tok):\n    return tok == 'ok'\n", encoding="utf-8")
+        (root / "auth.py").write_text(
+            "def verify_token(tok):\n    return tok == 'ok'\n", encoding="utf-8"
+        )
         (root / "notes.md").write_text("verify_token docs\n", encoding="utf-8")
 
         files, overflow = locate_files("verify_token", str(root), glob="*.py")

@@ -92,9 +92,7 @@ def execute_funnel_py(
                                 file_overflow += 1
                         if total_matches <= max_matches_threshold:
                             if len(matches_preview) < MAX_RESULTS:
-                                clean_line = truncate_line_py(
-                                    line.rstrip("\r\n"), MAX_LINE_WIDTH
-                                )
+                                clean_line = truncate_line_py(line.rstrip("\r\n"), MAX_LINE_WIDTH)
                                 matches_preview.append(f"{fpath}:{idx}:{clean_line}")
                             else:
                                 match_overflow += 1
