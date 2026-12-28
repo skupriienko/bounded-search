@@ -1,100 +1,115 @@
-# bounded-search — Architecture
+# Architecture: `bounded-search` (v1.1.3)
 
-`bounded-search` enforces a deterministic 4-step search funnel (`exists -> count -> locate -> window`) capped at 50 results, 100-line slices, and 250-byte UTF-8-safe lines to protect LLM context windows from unbounded grep output.
+`bounded-search` prevents unbounded `grep` dumps from exhausting LLM context windows by enforcing a deterministic **4-step search funnel** (`exists` -> `count` -> `locate` -> `window`) capped at **50 results**, **100 lines**, and **250-byte UTF-8-safe lines**, backed by a Pure Safe Rust (`#![forbid(unsafe_code)]`) core and exact-parity pure-Python fallback.
 
-## System Topology
-
-```text
-Query (query, path, glob, regex)
-  -> BoundedSearchFunnel (exists -> count -> locate -> window)
-  -> Dual Scanner Backend:
-       - Rust (bounded-search-rs): #![forbid(unsafe_code)], zero external crates,
-         persistent length-prefixed stdin/stdout worker
-       - Python fallback: 1:1 parity for regex & worker-absent environments
-  -> floor_char_boundary() UTF-8 safe 250-byte line truncation
-  -> CLI (`searchkit exists|count|locate|window|funnel`) / Python API
-```
-
-## Key Design Decisions
-
-1. **4-Step Bounded Funnel:** Caps discovery at 50 matching paths with an overflow sentinel and slices windows to at most 100 lines / 250 bytes per line.
-2. **UTF-8 Boundary Safety:** `floor_char_boundary()` backs off to a valid UTF-8 leading byte before slicing at 250 bytes so multi-byte characters are never corrupted.
-3. **Pure-Safe Rust Worker:** Zero external crates and `#![forbid(unsafe_code)]` over a persistent length-prefixed stdio pipe.
-
-## Failure Modes & Mitigations (FMEA)
-
-| Failure Mode | Impact | Mitigation |
-| :--- | :--- | :--- |
-| Unbounded match list floods context | LLM truncation / cost spike | Hard cap of 50 paths + overflow sentinel |
-| Minified single-line bundle | Context overflow on single line | 250-byte per-line cap with `floor_char_boundary()` |
-| Multi-byte UTF-8 split | Invalid UTF-8 crash downstream | Back off to valid leading byte before slicing |
-| Rust worker unavailable | Runtime error | Automatic 1:1 pure-Python fallback |
-
-See also: [spec.md](spec.md), [ARCHITECTURE_AND_RATIONALE.md](ARCHITECTURE_AND_RATIONALE.md), and [COMPETITIVE_RESEARCH.md](COMPETITIVE_RESEARCH.md).
-
-# Architecture: bounded-search
-
-This document defines the dual-plane architecture, data flow, parity contract, operational invariants, and AIAG-VDA Failure Mode and Effects Analysis (FMEA) for `bounded-search`.
-
-## 1. System Overview
-
-`bounded-search` separates deterministic control-plane orchestration (zero-runtime-dependency Python `>=3.10`) from optional hot-path data-plane execution (Pure Safe Rust `#![forbid(unsafe_code)]` with exact pure-Python fallback).
-
-## 2. End-to-End Pipeline
+## System Pipeline (ASCII Architecture)
 
 ```text
-  Caller (CLI / Python API / Stdio MCP)
-                 |
-                 v
-  [Stage 1] Input Validation & Canonical Normalization
-                 |     - Strict type/schema validation
-                 |     - Control-byte & path-traversal guards
-                 v
-  [Stage 2] Deterministic Core Engine
-                 |---> Optional Pure Safe Rust Worker (#![forbid(unsafe_code)])
-                 |---> Pure-Python Reference Fallback (1:1 parity)
-                 v
-  [Stage 3] Structured Output & Verification Receipt
-                 |     - Deterministic JSON ordering
-                 |     - Reproducible exit codes (0 pass / non-zero fail)
-                 v
-  Downstream CI/CD Gate, Agent Harness, or Operator
++-----------------------------------------------------------------------+
+|  Entrypoints: CLI (`searchkit` | `bounded-search`) | Python SDK | MCP |
++-----------------------------------------------------------------------+
+                                   |
+                                   v
++-----------------------------------------------------------------------+
+|  Plane 1: 4-Step Search Funnel (`funnel.py`)                          |
+|    Step 1: exists  -> boolean presence check (fewest tokens)          |
+|    Step 2: count   -> total match & file counts                       |
+|    Step 3: locate  -> capped file/line coordinates (<= 50 results)    |
+|    Step 4: window  -> bounded context slice (<= 100 lines)            |
++-----------------------------------------------------------------------+
+                                   |
+                                   v
++-----------------------------------------------------------------------+
+|  Plane 2: Bounded Execution Core (`search.py` | `rust_core/fallback`) |
+|  - Pure Safe Rust scanner with exact pure-Python fallback parity      |
+|  - Enforces 250-byte UTF-8-safe line truncation (no split codepoints) |
+|  - Zero external Python runtime dependencies (`dependencies = []`)    |
++-----------------------------------------------------------------------+
+                                   |
+                                   v
++-----------------------------------------------------------------------+
+|  Output Layer: Compact Bounded JSON / Text (safe for LLM contexts)    |
++-----------------------------------------------------------------------+
 ```
 
-## 3. Dual-Plane Parity Contract
+## Module Layout & Real Symbols
 
-1. **Zero mandatory runtime dependencies:** `pyproject.toml` keeps `dependencies = []` on the Python control plane.
-2. **Bit-for-bit fallback parity:** Whenever a Rust worker binary is absent or disabled, the pure-Python fallback returns semantically identical results for shared golden fixtures.
-3. **Fail-closed safety:** Invalid inputs, malformed payloads, or out-of-range parameters raise explicit typed errors or return non-zero exit codes rather than silently degrading.
-
-## 4. Verification Pyramid
-
-| Tier | Scope | Guarantee |
+| Module Path | Responsibility | Key Symbols / Contracts |
 | :--- | :--- | :--- |
-| Unit | Core functions, parsers, validators | Deterministic edge-case correctness |
-| Integration | CLI, API, MCP, and fallback paths | End-to-end contract parity |
-| Property | Randomized valid/invalid inputs | Idempotence & invariant preservation |
-| Security / Fuzz | Malformed / hostile inputs | Zero unhandled crashes or injections |
-| Documentation | `README.md` + `docs/*.md` | Reader-first accuracy & zero drift |
+| `src/bounded_search/cli.py` | CLI entrypoints (`searchkit`, `bounded-search`) | `main()` — funnel stage execution and bounded formatting |
+| `src/bounded_search/funnel.py` | 4-step funnel orchestrator | Enforces `exists` -> `count` -> `locate` -> `window` progression; targeted by `mutmut` |
+| `src/bounded_search/search.py` | Core search & cap enforcement | Applies 50-result, 100-line, and 250-byte UTF-8-safe caps; targeted by `mutmut` |
+| `src/bounded_search/rust_core/fallback.py` | Pure-Python parity backend | Reference engine matching native Rust core; targeted by `mutmut` |
+| `src/bounded_search/py.typed` | PEP 561 typing marker | Full typing metadata for Python 3.10–3.14 |
+| `src/bounded_search/rust_core/py.typed` | PEP 561 typing marker | Typing metadata for the Rust bridge layer |
 
-## 5. AIAG-VDA Failure Mode & Effects Analysis (FMEA)
+## Core Correctness Invariants
 
-| Failure Mode | Potential Effect | Root Cause | Severity | Mitigation | Verification |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| Malformed input payload | Incorrect verdict or crash | Missing boundary check | High | Strict schema & type validation | Unit + fuzz tests |
-| Rust/Python plane drift | Divergent outputs | Unsynced edit in one plane | High | Shared golden-fixture parity tests | CI parity gate |
-| Worker binary missing | Slightly higher latency | Release crate not built | Low | Automatic pure-Python fallback | Fallback test |
-| Unbounded input size | Memory/CPU exhaustion | No ceiling on input | High | Explicit size limits & timeouts | Stress/edge test |
-| Non-deterministic ordering | Flaky CI receipts | Unsorted dicts/sets | Medium | Canonical sorted-key serialization | Property test |
-| Doc/API drift | Operator misuse | Undocumented flag change | Medium | Automated doc quality audit | `audit_doc_quality.py` |
+1. **Hard Result Cap (`<= 50` results):** `locate` never emits unbounded match lists that blow up agent token budgets.
+2. **Hard Line Cap (`<= 100` lines):** `window` slices context strictly within 100 lines around target coordinates.
+3. **UTF-8-Safe Byte Cap (`<= 250` bytes/line):** Truncation never splits a multi-byte UTF-8 character across byte boundaries.
+4. **Zero Runtime Dependencies:** `dependencies = []` in `pyproject.toml`; pure stdlib fallback requires no external binaries.
+5. **Dual-Backend Parity:** The Pure Safe Rust core and `src/bounded_search/rust_core/fallback.py` produce identical bounded results.
+6. **Single-Pass Discipline:** Encourages agents to probe `exists` and `count` before pulling file lines into context.
 
-## 6. Operational Constraints
+## End-to-End Execution Flow
 
-- Local-first, offline-safe execution with no mandatory external SaaS calls.
-- Explicit exit codes and JSON output modes for CI/CD integration.
-- No `unsafe` Rust blocks and no hidden global mutable state.
+1. **Parse Request:** Receive pattern, root path, and funnel stage (`exists`, `count`, `locate`, or `window`) via `searchkit` or `bounded-search`.
+2. **Guard Scope:** Traverse target directory respecting exclusions and avoiding binary bloat.
+3. **Execute Funnel Stage:**
+   - `exists`: Stop at first match and return boolean presence.
+   - `count`: Aggregate match counts per file without emitting line bodies.
+   - `locate`: Collect up to 50 matching `(file, line)` coordinates.
+   - `window`: Slice up to 100 lines around requested target with 250-byte UTF-8-safe truncation.
+4. **Format Output:** Emit deterministic bounded text or JSON ready for direct LLM context injection.
 
-## 7. Related Documentation
+## Typing, Quality & Verification Gates
 
-- [README](../README.md)
-- [Competitive Research](COMPETITIVE_RESEARCH.md)
+- **Type Checking:** `mypy` (`python_version = "3.10"`, `warn_return_any = true`, `warn_unused_configs = true`).
+- **Linting & Style:** `ruff` (`line-length = 100`, `target-version = "py310"`).
+- **Testing Matrix:** `pytest -W error` across `tests/test_*.py`, `pytest-cov>=5.0.0`, property-based (`hypothesis>=6.100.0`), and `fuzz_long` fuzzing.
+- **Mutation Testing:** `mutmut` mutates `src/bounded_search/search.py`, `src/bounded_search/funnel.py`, and `src/bounded_search/rust_core/fallback.py`.
+- **Compatibility:** POSIX Linux & macOS, Python 3.10, 3.11, 3.12, 3.13, and 3.14. MIT licensed.
+
+## Performance & Resource Profile
+
+| Stage | Output Bound | Context Cost | Scaling Behavior |
+| :--- | :--- | :--- | :--- |
+| `exists` | 1 boolean | Minimal (`< 50` tokens) | Early-exit on first hit |
+| `count` | File/total counts | Low (`< 500` tokens) | Single pass over tree |
+| `locate` | `<= 50` coordinates | Medium (bounded) | Early-stop at cap |
+| `window` | `<= 100` lines, `<= 250 B/line` | Strictly capped (`<= 25 KB`) | Direct offset slice |
+
+## AIAG-VDA FMEA (Failure Modes & Effects Analysis)
+
+| # | Failure Mode | Effect | S | O | D | RPN | Mitigation |
+| :---: | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| 1 | Byte truncation splits multi-byte UTF-8 char | Invalid UTF-8 crash in caller | 8 | 3 | 2 | 48 | UTF-8 boundary-aware truncation + Hypothesis fuzz tests |
+| 2 | Uncapped match list on common symbol | Token exhaustion in LLM context | 8 | 2 | 2 | 32 | Hard 50-result cap enforced in `funnel.py` & `search.py` |
+| 3 | Rust vs. Python fallback divergence | Different hits across environments | 7 | 2 | 2 | 28 | Parity tests comparing native core and `fallback.py` |
+| 4 | Binary or minified file matched | Garbled 250-byte line noise | 5 | 3 | 3 | 45 | UTF-8-safe cap and clean non-text handling |
+| 5 | Off-by-one window slice boundary | Missing target line or `>100` lines | 6 | 3 | 2 | 36 | `mutmut` mutation testing on `funnel.py` & `search.py` |
+| 6 | Non-existent root path passed to CLI | Unhandled traceback | 4 | 3 | 2 | 24 | Explicit path guard with clean non-zero exit |
+
+## Security & Operational Boundaries
+
+- **Read-Only by Construction:** Never modifies files in the searched repository.
+- **Zero Egress:** Strictly local filesystem traversal with no network calls or telemetry.
+- **Non-Goals:** `bounded-search` is not a persistent distributed trigram index for multi-gigabyte monorepos (use Zoekt) and not a structural AST pattern matcher (use `ast-grep`).
+
+## Funnel Stage Contracts
+- **`exists`:** Returns `true`/`false` presence indicator and stops on first match.
+- **`count`:** Returns total match count and file count without emitting line text.
+- **`locate`:** Returns at most `50` `(path, line)` coordinates.
+- **`window`:** Returns at most `100` lines centered around requested line, truncated at `250` UTF-8-safe bytes per line.
+
+## Dual-Backend Parity Strategy
+- Native Pure Safe Rust scanner handles hot-path scanning without `unsafe`.
+- `src/bounded_search/rust_core/fallback.py` provides an identical pure-Python stdlib implementation.
+- Parity tests run both backends on identical fixtures to guarantee identical counts, coordinates, and UTF-8-safe truncation.
+
+## CLI & Packaging Details
+- Console scripts: `searchkit` and `bounded-search` both resolve to `bounded_search.cli:main`.
+- Build backend: `setuptools>=75.0.0` (`pyproject.toml` PEP 621/639).
+- Zero external runtime dependencies (`dependencies = []`).
+- License: MIT (`LICENSE`).

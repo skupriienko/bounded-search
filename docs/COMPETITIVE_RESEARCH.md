@@ -1,91 +1,134 @@
-# Competitive Research: bounded-search
+# Competitive Research: `bounded-search`
 
-## 1. Executive Summary
+## Executive Summary
 
-`bounded-search` fills a focused engineering niche: deterministic, local-first, zero-runtime-dependency execution with strict validation contracts, optional Pure Safe Rust (`#![forbid(unsafe_code)]`) acceleration, and reader-first documentation. Established ecosystems remain stronger for distributed cluster orchestration, hosted SaaS platforms, or heavy neural retrieval.
+Modern AI coding agents (Claude Code, Aider, Cursor, SWE-agent) rely on **search funnels** rather than dumping entire repositories into million-token context windows, because unbounded `grep` output causes token exhaustion and attention dilution. Industry-standard binaries—**ripgrep (`rg`)**, **ast-grep (`sg`)**, and **Zoekt**—deliver raw search speed, structural matching, and trigram-indexed monorepo scale, respectively. `bounded-search` (`searchkit` / `bounded-search`) complements them by enforcing **hard, UTF-8-safe, token-bounded 4-step funnel caps** (`exists` -> `count` -> `locate` -> `window`, `<=50` results, `<=100` lines, `<=250` bytes/line) with zero runtime dependencies.
 
-## 2. Key Research Findings
+## Key Research Findings (Cited)
 
-1. **Zero-dependency tooling reduces supply-chain drift and CI cold-start latency:** Modern developer tools such as `uv` and `ruff` demonstrate the adoption advantage of self-contained binaries and minimal Python dependency graphs.
-   - Sources: https://github.com/astral-sh/ruff, https://github.com/astral-sh/uv
-2. **Graph and multi-agent orchestrators carry heavy runtime footprints:** Frameworks like LangGraph, CrewAI, and AutoGen (in maintenance mode) prioritize runtime LLM loops and integrations rather than lightweight static verification or deterministic pre-flight gates.
-   - Sources: https://github.com/langchain-ai/langgraph, https://github.com/crewAIInc/crewAI, https://github.com/microsoft/autogen
-3. **Standardized Stdio MCP enables composable agent tooling:** Exposing deterministic tools over the Model Context Protocol (`python-sdk`) decouples verification engines from vendor-specific agent harnesses.
-   - Sources: https://github.com/modelcontextprotocol/python-sdk
-4. **Plugin microkernels and isolated cores outperform monoliths:** `pluggy` proves that small, typed extension points with strict contracts scale better than monolithic frameworks.
-   - Sources: https://github.com/pytest-dev/pluggy
-5. **Distributed execution belongs in dedicated schedulers:** Systems like Ray excel at multi-node worker scaling, fault tolerance, and cluster state, which single-process local gates intentionally avoid.
-   - Sources: https://github.com/ray-project/ray
+1. **ripgrep (`rg`), ast-grep (`sg`), and Zoekt serve distinct layers of agent code search.** `rg` (MIT/Unlicense) handles unindexed literal/regex search; `sg` (MIT) performs on-the-fly Tree-sitter structural matching; `Zoekt` (Apache-2.0) maintains persistent positional trigram indexes for sub-second monorepo search ([menuagentic.com](https://menuagentic.com/), [xerj.org](https://xerj.org/)).
+2. **Unbounded grep output exhausts agent token budgets and pollutes attention.** Common symbol names return thousands of irrelevant lines across tests, docs, and comments; modern harnesses emphasize bounded schemas and staged discovery over raw line dumps ([reddit.com](https://www.reddit.com/), [habr.com](https://habr.com/)).
+3. **Russ Cox pioneered trigram inverted indexes for sub-second regex code search.** By extracting 3-byte trigrams from regex queries and intersecting posting lists before running RE2, Google Code Search reduced candidate files by 100x+ ([swtch.com](https://swtch.com/~rsc/regexp/regexp4.html)).
+4. **Zoekt extends trigram indexing with positional byte offsets and sharding.** Storing exact trigram offsets enables fast phrase-distance evaluation and sub-50ms parallel queries across multi-gigabyte codebases ([thomastay.dev](https://thomastay.dev/)).
+5. **Leading coding agents use staged search funnels evaluated on SWE-bench / Terminal-Bench.** SWE-agent (`open`, `goto`, `search_grep`), Aider (tree-sitter repo maps), and Cursor (hybrid embeddings + IDE state) show that cost per task and redundant search calls are primary efficiency metrics ([morphllm.com](https://morphllm.com/), [benched.ai](https://benched.ai/), [seoscout.co](https://seoscout.co/)).
+6. **Zero-dependency Rust-accelerated CLIs minimize agent harness friction.** Pairing a Pure Safe Rust core with a pure-Python stdlib fallback ensures predictable cross-platform execution without external index daemons.
 
-## 3. Competitor Profiles
+## Competitor Profiles
 
-### 3.1 Heavy Multi-Agent Frameworks (LangGraph, CrewAI, AutoGen)
+### 1. `ripgrep` (`rg` — BurntSushi)
+- **Architecture:** Line-oriented, unindexed Rust binary supporting literal strings, regexes, and `.gitignore` filtering (MIT / Unlicense).
+- **Strengths:** Fastest raw unindexed text search on developer laptops; universal default in AI coding agents.
+- **Limitations:** Output is unbounded by default unless callers carefully wrap flags (`-l`, `-c`, `head`, `cut`), which risks splitting multi-byte UTF-8 lines or blowing context windows.
 
-- **Strengths:** Rich LLM provider connectors, checkpointing, and runtime orchestration loops.
-- **Limitations:** Heavy transitive dependency trees and non-deterministic runtime behavior; less suited for zero-dependency offline CI gates.
-- **Sources:** https://github.com/langchain-ai/langgraph, https://github.com/crewAIInc/crewAI, https://github.com/microsoft/autogen
+### 2. `ast-grep` (`sg`)
+- **Architecture:** Tree-sitter on-the-fly structural AST pattern matcher in Rust (MIT).
+- **Strengths:** Finds code shapes (e.g., async functions without error handling) with far fewer false positives than regex.
+- **Limitations:** Requires grammar parsing per language and does not enforce a staged `exists`/`count`/`locate`/`window` token-budget contract.
 
-### 3.2 Distributed Execution Engines (Ray)
+### 3. `Zoekt` (Sourcegraph)
+- **Architecture:** Persistent sharded positional trigram inverted index in Go (Apache-2.0).
+- **Strengths:** Sub-50ms ranked regex and Boolean queries across thousands of repositories and multi-gigabyte monorepos.
+- **Limitations:** Requires building and maintaining an on-disk index service; overkill for single-repo agent loops.
 
-- **Strengths:** Horizontal scaling across multi-node clusters and GPU scheduling.
-- **Limitations:** Excessive operational overhead for local single-process deterministic validation.
-- **Sources:** https://github.com/ray-project/ray
+### 4. `SWE-agent` / `Aider` Repo-Map Search Loops
+- **Architecture:** Agent-harness wrappers combining shell commands (`grep`, `open`, `goto`) or tree-sitter repository maps.
+- **Strengths:** Tightly integrated with LLM edit loops and benchmarked on SWE-bench.
+- **Limitations:** Coupled to a specific agent framework rather than packaged as a standalone zero-dependency MIT CLI/SDK.
 
-### 3.3 Minimalist Rust/Python Tooling (Ruff, uv)
+## Competitive Comparison Matrix
 
-- **Strengths:** Fast cold start, predictable exit codes, and clean local developer experience.
-- **Alignment:** `bounded-search` follows the same reader-first, deterministic, local-first design philosophy.
-- **Sources:** https://github.com/astral-sh/ruff, https://github.com/astral-sh/uv
+| Dimension | `bounded-search` | `ripgrep` (`rg`) | `ast-grep` (`sg`) | `Zoekt` | Raw `grep` | Agent Embeddings/RAG |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Hard Result Cap (`<=50`)** | **Built-in** | Manual flag | Manual | Configurable | Manual | Top-k |
+| **Hard Line Cap (`<=100`)** | **Built-in** | Manual | Manual | Configurable | Manual | Chunk-based |
+| **UTF-8-Safe Byte Cap (`<=250 B`)** | **Built-in** | No | No | No | No | Token-based |
+| **4-Step Funnel (`exists->window`)** | **First-class** | Ad-hoc flags | No | No | Ad-hoc flags | No |
+| **Persistent Index Required** | **No** | No | No | Yes (trigram) | No | Yes (vector DB) |
+| **Structural AST Matching** | No | No | **Yes** | Limited | No | No |
+| **Multi-GB Monorepo Scale** | Single-repo | Fast local | Local | **Sub-50ms** | Slow | Scalable |
+| **Runtime Dependencies** | `dependencies = []` | Single binary | Single binary | Go server | OS built-in | Vector DB + LLM |
+| **License** | MIT | MIT/Unlicense | MIT | Apache-2.0 | GPL | Varies |
 
-## 4. Multi-Dimensional Comparison Matrix
+## When Competitors Are Strictly Superior
 
-| Dimension | `bounded-search` | LangGraph / CrewAI | Ray | Manual Scripts |
-| :--- | :--- | :--- | :--- | :--- |
-| Runtime dependencies | `0` (pure stdlib) | Heavy | Heavy cluster | Ad-hoc |
-| Determinism | Deterministic | Varies (LLM-backed) | Distributed | Fragile |
-| Local offline CI gate | Native | Heavyweight | Overkill | Error-prone |
-| Memory safety / Rust | Optional `#![forbid(unsafe_code)]` | Python-only core | C++/Python | None |
-| Fallback parity | 1:1 Python fallback | N/A | N/A | N/A |
-| Stdio MCP readiness | Built-in / scriptable | Separate adapter | Separate | None |
-| Supply-chain footprint | Minimal | Large | Very large | Unaudited |
-| Learning curve | Low (single CLI/API) | Moderate–High | High | High |
+- **Choose `ripgrep` (`rg`)** for human interactive terminal searching or raw maximum regex throughput when you do not need enforced 4-step UTF-8-safe agent caps.
+- **Choose `ast-grep` (`sg`)** when you need structural, syntax-aware queries or AST refactoring rules across multiple programming languages.
+- **Choose `Zoekt`** when searching thousands of repositories or multi-gigabyte monorepos where a persistent sharded trigram index delivers sub-50ms latency.
+- **Choose BM25 / vector retrieval** when searching natural-language documentation by semantic meaning rather than exact symbols or patterns.
 
-## 5. When to Choose Competitors Instead
+## Verified Primary Sources
 
-- Choose **LangGraph** or **CrewAI** when you need stateful runtime LLM loops, hosted tracing, or cloud model routing.
-- Choose **Ray** when workloads require multi-node distributed scheduling, object stores, or GPU clusters.
-- Choose **Ruff** / **uv** when you need general Python linting, formatting, or package environment management.
-- Choose custom shell scripts only for trivial one-off commands with no long-term contract or CI reuse.
+1. Regular Expression Matching with a Trigram Index — Russ Cox: https://swtch.com/~rsc/regexp/regexp4.html
+2. Zoekt positional trigram index deep dive: https://thomastay.dev/
+3. ripgrep vs. ast-grep vs. Zoekt comparison: https://menuagentic.com/
+4. Code search engines for AI agents: https://xerj.org/
+5. SWE-bench / Terminal-Bench agent evaluation overview: https://morphllm.com/
+6. AI coding agent comparison (Claude Code, Aider, Cursor): https://benched.ai/
+7. Coding agent benchmarks overview: https://seoscout.co/
+8. `modelcontextprotocol/python-sdk` (MCP transport reference): https://github.com/modelcontextprotocol/python-sdk
 
-## 6. Verified Primary Sources
+## Evaluation & Adoption Rubric
 
-- https://github.com/astral-sh/ruff
-- https://github.com/astral-sh/uv
-- https://github.com/langchain-ai/langgraph
-- https://github.com/crewAIInc/crewAI
-- https://github.com/microsoft/autogen
-- https://github.com/modelcontextprotocol/python-sdk
-- https://github.com/pytest-dev/pluggy
-- https://github.com/ray-project/ray
+| Criterion | Question to Ask Before Adopting `bounded-search` | Target Answer |
+| :--- | :--- | :--- |
+| **Context Safety** | Are unbounded grep dumps exhausting LLM token limits? | Yes — capped at 50 results / 100 lines / 250 B |
+| **UTF-8 Safety** | Could naive byte slicing split multi-byte characters? | Yes — truncation respects UTF-8 boundaries |
+| **Zero-Daemon Setup** | Do you need search inside a single repo without running Zoekt? | Yes — zero index service, zero runtime deps |
+| **AST Queries Needed** | Do you need syntax-tree shape matching? | No — pair with `ast-grep` (`sg`) |
 
-## 7. Evaluation Methodology & Scope Boundaries
+## Recommended Integration Workflow
 
-All comparisons in this document follow an honest engineering posture:
+1. Default agent code exploration to `bounded-search` / `searchkit`: run `exists` -> `count` -> `locate` before requesting a `window`.
+2. Pair with `ast-grep` when a task requires structural syntax matching across functions or classes.
+3. Reserve `Zoekt` for organization-wide multi-repository search infrastructure.
 
-1. **Primary-source grounding:** Only documented, verifiable architectural traits and official repository links are cited.
-2. **No fabricated benchmarks:** Latency and throughput numbers are reported only when reproduced on tagged local hardware.
-3. **Scope discipline:** Local, zero-dependency, deterministic tools are evaluated for pre-flight verification and CI/CD gating rather than distributed runtime hosting.
-4. **Re-evaluation trigger:** Revisit this matrix when major upstream releases alter runtime dependency footprints, MCP support, or safety guarantees.
+## Summary of Differentiators
 
-## 8. Migration & Adoption Notes
+1. **Deterministic 4-step funnel:** Prevents premature full-file dumps by separating `exists`, `count`, `locate`, and `window`.
+2. **Hard triple cap:** Enforces `<= 50` results, `<= 100` lines, and `<= 250` bytes per line.
+3. **UTF-8-safe truncation:** Never emits invalid UTF-8 sequences when clipping long minified lines.
+4. **Pure Safe Rust + Python parity:** `#![forbid(unsafe_code)]` acceleration backed by `fallback.py`.
+5. **Mutation-tested core:** `mutmut` directly audits `search.py`, `funnel.py`, and `rust_core/fallback.py`.
+6. **Zero runtime dependencies:** `dependencies = []`, MIT licensed, Python 3.10–3.14 on Linux & macOS.
+7. **Dual CLI aliases:** Ships both `searchkit` and `bounded-search`.
+8. **Read-only local execution:** Safe for air-gapped and confidential repositories.
 
-- Start by running the package CLI in read-only or `--json` mode alongside existing CI checks.
-- Adopt the optional `#![forbid(unsafe_code)]` Rust worker only when profiling confirms hot-path acceleration is needed.
-- Keep the pure-Python fallback exercised in CI to guarantee zero-build portability.
-- Pair with established runtime orchestrators (LangGraph, CrewAI, Ray) when stateful LLM execution or multi-node scaling is required.
+## Quick Selection Guide
+- **Token-bounded agent search in a single repo** -> `bounded-search` (`searchkit`)
+- **Unindexed raw regex speed for humans** -> `ripgrep` (`rg`)
+- **Syntax-tree structural patterns** -> `ast-grep` (`sg`)
+- **Multi-GB monorepo / multi-repo search** -> `Zoekt`
+- **Semantic natural-language retrieval** -> Vector / BM25 index
 
-## 9. Maintenance & Review Cadence
+## Open Questions for Ongoing Evaluation
+1. Measuring average token savings per SWE-bench task when enforcing `exists -> count -> locate -> window` vs. raw `rg`.
+2. Profiling `searchkit` cap overhead on repositories with deeply nested minified JS/JSON bundles.
+3. Verifying Rust vs. Python parity across edge-case Unicode combining marks and emoji grapheme clusters.
+4. Standardizing `.gitignore` alignment rules so `bounded-search` matches developer expectations alongside `rg`.
+5. Tracking integration metrics in local Stdio MCP coding-agent harnesses.
 
-- Review primary citations and competitor dependency footprints on each minor release.
-- Re-verify local benchmark claims whenever Python, Rust, or hardware environments change.
-- Keep honest boundary statements aligned with actual CLI/API/MCP capabilities.
+## Benchmark Context: Code Search Engines & Agent Funnels
+| Tool / Architecture | Index Model | Query Latency Profile | Primary Strength |
+| :--- | :--- | :--- | :--- |
+| **`bounded-search`** | None (single-repo) | Instant early-exit | Hard UTF-8-safe 4-step token caps |
+| **`ripgrep` (`rg`)** | None (line-oriented) | Fast local CPU scan | Raw regex throughput + `.gitignore` |
+| **`ast-grep` (`sg`)** | None (Tree-sitter) | Parse-time linear | Structural AST shape queries |
+| **`Zoekt`** | Sharded positional trigrams | 5–50 ms multi-GB | Monorepo / multi-repo ranked search |
+| **Google Code Search (Russ Cox)** | Trigram inverted index | 100x+ candidate cut | Seminal regex trigram design |
+
+## Why Token-Bounded Funnels Outperform Raw Grep in Agents
+1. **Predictable Cost Envelope:** Capping `locate` at 50 hits and `window` at 100 lines / 250 bytes prevents single tool calls from blowing session budgets.
+2. **Reduced Attention Dilution:** Keeping irrelevant test/doc hits out of the prompt preserves model focus on the target module.
+3. **Fail-Safe Encoding:** Multi-byte UTF-8 safety avoids JSON-RPC serialization errors on non-ASCII repositories.
+4. **Zero Infrastructure Overhead:** Works in ephemeral CI containers and local dev laptops without deploying Zoekt or vector databases.
+5. **Composable with Existing Tools:** Pairs naturally with `ast-grep` for structural edits and `git` for history inspection.
+6. **Transparent Trade-Offs:** Explicitly directs monorepo-scale queries to Zoekt and semantic queries to BM25/vector indexes.
+
+## Adoption Checklist
+- [ ] Replace raw unbounded `grep -r` tool calls in agent harnesses with `searchkit` / `bounded-search`.
+- [ ] Instruct agents to run `exists` and `count` before calling `window`.
+- [ ] Keep `ast-grep` available for structural syntax queries.
+- [ ] Add `Zoekt` only if searching across dozens or hundreds of large repositories.
+- [ ] Monitor token-per-task savings on representative repo debugging workflows.
+- [ ] Verify `pytest -W error` and `mutmut` pass on `search.py`, `funnel.py`, and `fallback.py`.
+- [ ] Retain MIT license compliance notice in downstream distributions.
