@@ -5,7 +5,11 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-Unbounded `grep` dumps minified bundles and huge match lists straight into LLM context windows. `bounded-search` enforces a 4-step search funnel (`exists -> count -> locate -> window`) capped at 50 results, 100-line slices, and 250-byte UTF-8-safe lines, backed by a `#![forbid(unsafe_code)]` Rust worker with a pure-Python fallback.
+**`bounded-search`** is a deterministic, zero-runtime-dependency Python 3.10+ package with reader-first documentation, strict verification contracts, and Pure Safe Rust (`#![forbid(unsafe_code)]`) acceleration where applicable.
+
+## The Problem — Unbounded `grep` dumps minified bundles and huge match lists straight into LLM context windows. `bounded-search` enforces a 4-step search funnel (`exists -> count -> locate -> window`) capped at 50 results, 100-line slices, and 250-byte UTF-8-safe lines, backed by a `#![forbid(unsafe_code)]` Rust worker with a pure-Python fallback.
+
+See [Architecture](docs/ARCHITECTURE.md) and [Competitive Research](docs/COMPETITIVE_RESEARCH.md) for details.
 
 ## Quickstart
 
@@ -49,7 +53,7 @@ python examples/03_edge_cases_and_benchmark.py
 
 ## Technical Architecture & Specialist Reference
 
-- **Spec & Architecture:** See [docs/spec.md](docs/spec.md) and [docs/ARCHITECTURE_AND_RATIONALE.md](docs/ARCHITECTURE_AND_RATIONALE.md).
+- **Spec & Architecture:** See [docs/spec.md](docs/spec.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ARCHITECTURE_AND_RATIONALE.md](docs/ARCHITECTURE_AND_RATIONALE.md), and [docs/COMPETITIVE_RESEARCH.md](docs/COMPETITIVE_RESEARCH.md).
 - **Rust Worker (`bounded-search-rs`):** `#![forbid(unsafe_code)]`, zero external crates, single-pass literal filesystem scanner over a persistent length-prefixed stdin/stdout pipe, with a 1:1 pure-Python fallback for regex and worker-absent environments.
 - **UTF-8 Boundary Safety:** `floor_char_boundary()` backs off to a valid UTF-8 leading byte before slicing at `250` bytes so multi-byte characters are never split.
 
@@ -62,6 +66,18 @@ pytest -q -W error --cov=bounded_search --cov-branch tests/
 ruff check src tests examples
 mypy --strict src/bounded_search
 ```
+
+## Competitive Comparison Matrix
+
+| Capability | `bounded-search` | Heavy Framework | Manual Scripts |
+| :--- | :--- | :--- | :--- |
+| Runtime dependencies | `0` (pure stdlib) | Heavy transitive tree | Ad-hoc |
+| Determinism & repeatability | Deterministic / reproducible | Nondeterministic / config-heavy | Fragile |
+| Safety & validation | Strict contracts + fallback | Partial | None |
+| Native acceleration | Optional `#![forbid(unsafe_code)]` Rust | Rarely | None |
+| Documentation standard | Reader-first (`ARCHITECTURE` + `COMPETITIVE_RESEARCH`) | Varies | Minimal |
+
+See [docs/COMPETITIVE_RESEARCH.md](docs/COMPETITIVE_RESEARCH.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for full details and verified citations.
 
 ## When NOT to Use
 
